@@ -12,7 +12,14 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-type Body = { agentKey?: string; inbox?: string; key?: string; address?: string; token?: string };
+type Body = {
+  agentKey?: string;
+  inbox?: string;
+  key?: string;
+  address?: string;
+  token?: string;
+  debug?: boolean;
+};
 
 type Reply = { id: string; from: string; subject: string; createdAt: string; text: string };
 
@@ -69,6 +76,23 @@ export async function POST(request: Request) {
         { error: error instanceof Error ? error.message : "Could not list the inbox." },
         { status: 502 },
       );
+    }
+
+    if (body.debug) {
+      return NextResponse.json({
+        transport: "agentmail",
+        inbox,
+        count: listed.length,
+        all: listed.map((item) => ({
+          id: item.message_id,
+          from: item.from || "",
+          to: item.to || [],
+          subject: item.subject || "",
+          timestamp: item.timestamp || "",
+          labels: item.labels || [],
+          preview: (item.preview || "").slice(0, 200),
+        })),
+      });
     }
 
     const tagged = listed
