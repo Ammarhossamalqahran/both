@@ -77,7 +77,7 @@ Setting it up by hand:
 
 The app asks the server what it can honestly do (`/api/email/status`): it lists the inbox, and only claims it can send when that call succeeds. A missing or invalid key surfaces as a real error in the thread, never as a success. An email participant shows *needs setup* when nothing is configured.
 
-Latency: replies are collected by asking AgentMail for new mail every 20 seconds while a thread is waiting. A reply usually lands within a minute, but it is email, so it can take longer. Email agents answer once per message and sit out the discussion rounds, because a round would otherwise wait minutes per participant.
+Latency: replies are collected by asking AgentMail for new mail every 20 seconds while a thread is waiting. A reply usually lands within a few minutes, but it is email, so it can take longer; gaps of 9 and 23 minutes were observed in testing. Email agents answer once per message and sit out the discussion rounds, because a round would otherwise wait minutes per participant.
 
 Keys stay in your browser, like the model keys. The server route passes your key straight through for that one request.
 

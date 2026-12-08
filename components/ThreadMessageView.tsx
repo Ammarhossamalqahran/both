@@ -425,7 +425,7 @@ export default function ThreadMessageView({
             <div className="flex items-center gap-2 rounded-xl border border-line bg-ink-900/60 px-2.5 py-2">
               <Clock className="h-3.5 w-3.5 shrink-0 animate-pulse text-amber-300/70" />
               <p className="text-[11.5px] leading-snug text-mist">
-                Sent to {message.emailTo}. The reply lands here on its own, usually within a minute.
+                Sent to {message.emailTo}. The reply lands here on its own, usually within a few minutes.
               </p>
             </div>
           ) : message.text ? (
