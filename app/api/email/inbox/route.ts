@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { resendError, resolveInbound, resolveKey } from "@/lib/server/resend";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,9 +21,7 @@ async function listReceived(key: string, address: string): Promise<Listed[]> {
   const url = `${BASE}/emails/receiving?to=${encodeURIComponent(address)}&limit=50`;
   const response = await fetch(url, { headers: { authorization: `Bearer ${key}` } });
   const raw = await response.text();
-  if (!response.ok) {
-    throw new Error(`Resend: ${raw.slice(0, 300) || `HTTP ${response.status}`}`);
-  }
+  if (!response.ok) throw new Error(resendError(raw, response.status));
   const parsed = JSON.parse(raw) as { data?: Listed[] };
   return Array.isArray(parsed.data) ? parsed.data : [];
 }
@@ -32,7 +31,7 @@ async function readReceived(key: string, id: string): Promise<{ text: string; ht
     headers: { authorization: `Bearer ${key}` },
   });
   const raw = await response.text();
-  if (!response.ok) throw new Error(`Resend: ${raw.slice(0, 300) || `HTTP ${response.status}`}`);
+  if (!response.ok) throw new Error(resendError(raw, response.status));
   const parsed = JSON.parse(raw) as { text?: string; html?: string };
   return { text: parsed.text ?? "", html: parsed.html ?? "" };
 }
@@ -45,12 +44,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  const key = body.key?.trim();
-  const address = body.address?.trim();
+  const key = resolveKey(body.key);
+  const address = resolveInbound(body.address);
   const token = body.token?.trim();
 
-  if (!key) return NextResponse.json({ error: "No Resend API key. Add one in Settings." }, { status: 400 });
-  if (!address) return NextResponse.json({ error: "No receiving address. Add one in Settings." }, { status: 400 });
+  if (!key) {
+    return NextResponse.json({ error: "No Resend API key on the server or in Settings." }, { status: 400 });
+  }
+  if (!address) {
+    return NextResponse.json(
+      { error: "No receiving address on the server or in Settings." },
+      { status: 400 },
+    );
+  }
   if (!token) return NextResponse.json({ error: "No thread tag." }, { status: 400 });
 
   let listed: Listed[];

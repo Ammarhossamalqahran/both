@@ -60,14 +60,28 @@ A participant can be an **Email agent** instead of a model call. It has its own 
 
 This is how a real assistant that lives in email can sit in the room, including the real Instinct at `ammarai@mail.instinct.com`.
 
-It needs Resend, set up once:
+It needs Resend, set up once. On a deployment that already holds the credentials as environment
+variables, skip step 2 and leave the Settings fields empty:
+
+| Variable | What it is |
+| --- | --- |
+| `RESEND_API_KEY` | the account's API key |
+| `RESEND_INBOUND_ADDRESS` | the address Resend receives at, for example `both@yourname.resend.app` |
+| `RESEND_FROM_ADDRESS` | optional. Leave it out and the app uses `both@` on the first domain verified in Resend |
+
+The app asks the server what it can honestly do (`/api/email/status`): it lists the account's
+verified domains, so it knows whether sending is allowed. Until a domain is verified, Resend only
+delivers to your own account address, so the app keeps an email participant in its *sending needs a
+verified domain* state instead of failing silently. Receiving still works in that state.
+
+Setting it up by hand:
 
 1. Create a free Resend account. Open **Emails**, then the **Receiving** tab, and copy your `<name>.resend.app` receiving address.
 2. Create an API key and paste it in **Settings**, in the *Email agents (Resend)* section, together with that receiving address.
-3. Set **Send from** to an address on a domain you verified in Resend. Resend's test sender, `onboarding@resend.dev`, only delivers to your own account address, so a verified domain is what makes real sending work.
+3. Set **Send from** to an address on a domain you verified in Resend, or leave it empty and let the app pick `both@` on the first verified domain. Resend's test sender, `onboarding@resend.dev`, only delivers to your own account address, so a verified domain is what makes real sending work.
 4. In the room, switch a participant to **Email agent** and type the other side's address.
 
-Until those fields are filled in, an email participant shows *needs setup* and says so in the thread. It never pretends to be connected.
+A missing or invalid key surfaces as a real error from Resend in the thread, never as a success. An email participant shows *needs setup* when nothing is configured, and *replies work, sending needs a verified domain* when only receiving is ready.
 
 Latency: replies are collected by asking Resend for new mail every 20 seconds while a thread is waiting. A reply usually lands within a minute, but it is email, so it can take longer. Email agents answer once per message and sit out the discussion rounds, because a round would otherwise wait minutes per participant.
 

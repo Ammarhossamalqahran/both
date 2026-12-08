@@ -12,12 +12,21 @@ export default function SettingsPanel({
   onChange,
   onClose,
   onClearAll,
+  emailStatus,
 }: {
   open: boolean;
   settings: Settings;
   onChange: (next: Settings) => void;
   onClose: () => void;
   onClearAll: () => void;
+  emailStatus?: {
+    inbound: string;
+    from: string;
+    canSend: boolean;
+    keySource: "browser" | "server" | "none";
+    error?: string;
+    checked: boolean;
+  };
 }) {
   const [visible, setVisible] = useState<Record<string, boolean>>({ resend: false });
   const [savedFlash, setSavedFlash] = useState(false);
@@ -179,9 +188,25 @@ export default function SettingsPanel({
               Email agents (Resend)
             </h3>
             <p className="mt-1.5 text-[11px] leading-relaxed text-mist-dim">
-              Needed only for participants of type <span className="text-mist">Email agent</span>. Without these,
-              an email participant says it needs setup instead of pretending to be connected.
+              Needed only for participants of type <span className="text-mist">Email agent</span>. Leave the fields
+              empty when the deployment already holds the key. Without them an email participant says it needs
+              setup instead of pretending to be connected.
             </p>
+            {emailStatus?.checked && (
+              <div className="mt-2 space-y-1 rounded-xl border border-line bg-ink-850/60 p-2.5 text-[10.5px] leading-relaxed">
+                <p className="text-mist">
+                  Receiving:{" "}
+                  <span className="text-chalk">{emailStatus.inbound || "not configured"}</span>
+                  {emailStatus.keySource === "server" ? " · key on the server" : ""}
+                </p>
+                <p className={emailStatus.canSend ? "text-emerald-300/85" : "text-amber-300/85"}>
+                  Sending:{" "}
+                  {emailStatus.canSend
+                    ? `live from ${emailStatus.from}`
+                    : emailStatus.error || "needs a domain verified in Resend"}
+                </p>
+              </div>
+            )}
             <div className="mt-3 space-y-2">
               {(
                 [

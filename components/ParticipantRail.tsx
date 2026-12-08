@@ -44,7 +44,7 @@ export default function ParticipantRail({
   onAdd,
   onRemove,
   keys,
-  resendReady,
+  emailState,
 }: {
   participants: Participant[];
   onChange: (next: Participant[]) => void;
@@ -53,7 +53,7 @@ export default function ParticipantRail({
   onAdd: (kind: "model" | "email") => void;
   onRemove: (id: string) => void;
   keys: Settings["keys"];
-  resendReady: boolean;
+  emailState: { receive: boolean; send: boolean; error?: string };
 }) {
   const patch = (id: string, next: Partial<Participant>) => {
     onChange(participants.map((p) => (p.id === id ? { ...p, ...next } : p)));
@@ -74,7 +74,7 @@ export default function ParticipantRail({
         {participants.map((participant) => {
           const isEmail = participant.kind === "email";
           const hasKey = Boolean(keys[participant.provider]?.trim());
-          const needsSetup = isEmail && !resendReady;
+          const needsSetup = isEmail && !emailState.send;
           return (
             <div
               key={participant.id}
@@ -179,9 +179,11 @@ export default function ParticipantRail({
                         needsSetup ? "bg-amber-400/80" : "bg-emerald-400/80",
                       )}
                     />
-                    {needsSetup
-                      ? "Needs setup: add your Resend key and addresses in Settings."
-                      : "Sends the thread by email and posts the reply here."}
+                    {!emailState.receive
+                      ? "Needs setup: no Resend key or receiving address yet."
+                      : emailState.send
+                        ? "Sends the thread by email and posts the reply here."
+                        : "Replies work. Sending needs a domain verified in Resend."}
                   </p>
                 </div>
               ) : (

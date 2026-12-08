@@ -8,7 +8,7 @@ import SettingsPanel from "./SettingsPanel";
 import Sidebar from "./Sidebar";
 import ThreadMessageView, { RoundDivider } from "./ThreadMessageView";
 import { demoConversation } from "@/lib/demo";
-import { bareAddress, emailBriefing, emailReady, emailSubject, stripQuoted, threadToken } from "@/lib/email";
+import { bareAddress, emailBriefing, emailSubject, stripQuoted, threadToken } from "@/lib/email";
 import {
   discussionPrompt,
   extractJson,
@@ -64,6 +64,15 @@ function fileToDataUrl(file: File): Promise<string> {
 
 type Stage = { label: string; round: number; total: number };
 
+type EmailStatusView = {
+  inbound: string;
+  from: string;
+  canSend: boolean;
+  keySource: "browser" | "server" | "none";
+  error?: string;
+  checked: boolean;
+};
+
 export default function ChatApp() {
   const [settings, setSettings] = useState<Settings>(defaultSettings);
   const [convos, setConvos] = useState<Conversation[]>([]);
@@ -78,6 +87,13 @@ export default function ChatApp() {
   const [reviewingPlan, setReviewingPlan] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [ready, setReady] = useState(false);
+  const [emailStatus, setEmailStatus] = useState<EmailStatusView>({
+    inbound: "",
+    from: "",
+    canSend: false,
+    keySource: "none",
+    checked: false,
+  });
 
   const convoRef = useRef<Conversation | null>(null);
   const settingsRef = useRef(settings);
@@ -86,6 +102,7 @@ export default function ChatApp() {
   const abortRef = useRef<AbortController | null>(null);
   const runRef = useRef<Promise<void> | null>(null);
   const planAfterSendRef = useRef(false);
+  const emailStatusRef = useRef<EmailStatusView>(emailStatus);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const { canInstall, installed, install } = useInstall();
@@ -110,6 +127,44 @@ export default function ChatApp() {
   useEffect(() => {
     busyRef.current = busy;
   }, [busy]);
+
+  useEffect(() => {
+    emailStatusRef.current = emailStatus;
+  }, [emailStatus]);
+
+  useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch("/api/email/status", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            key: settings.resend.key,
+            from: settings.resend.from,
+            address: settings.resend.inbound,
+          }),
+        });
+        const payload = (await response.json().catch(() => ({}))) as Partial<EmailStatusView>;
+        if (cancelled) return;
+        setEmailStatus({
+          inbound: payload.inbound ?? "",
+          from: payload.from ?? "",
+          canSend: Boolean(payload.canSend),
+          keySource: payload.keySource ?? "none",
+          error: payload.error,
+          checked: true,
+        });
+      } catch {
+        if (!cancelled) setEmailStatus((prev) => ({ ...prev, checked: true }));
+      }
+    }, 500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [ready, settings.resend.key, settings.resend.from, settings.resend.inbound]);
 
   useEffect(() => {
     if (!ready) return;
@@ -314,11 +369,14 @@ export default function ChatApp() {
           });
           return;
         }
-        if (!emailReady(settingsRef.current)) {
+        const status = emailStatusRef.current;
+        if (!status.canSend) {
+          const reason = status.error || "Resend cannot send to another address yet.";
           patchMessage(convoId, messageId, {
             status: "error",
-            error:
-              "Email agents need a Resend key, a sending address and a receiving address. Add them in Settings.",
+            error: status.inbound
+              ? `${reason} Replies still arrive at ${status.inbound}.`
+              : `${reason} Add a Resend key in Settings if the deployment has none.`,
           });
           return;
         }
@@ -498,7 +556,7 @@ export default function ChatApp() {
   );
 
   useEffect(() => {
-    if (!ready || !hasWaitingEmail || !emailReady(settings)) return;
+    if (!ready || !hasWaitingEmail || !emailStatus.inbound) return;
     let cancelled = false;
 
     const poll = async () => {
@@ -1169,7 +1227,11 @@ export default function ChatApp() {
                   updateParticipants(participants.filter((participant) => participant.id !== id))
                 }
                 keys={settings.keys}
-                resendReady={emailReady(settings)}
+                emailState={{
+                  receive: Boolean(emailStatus.inbound),
+                  send: emailStatus.canSend,
+                  error: emailStatus.error,
+                }}
               />
               <p className="mt-3 rounded-xl border border-line bg-ink-850/50 p-2.5 text-[10.5px] leading-relaxed text-mist-dim">
                 The <span className="text-mist">Instinct persona</span> is a prompt that copies this assistant&apos;s
@@ -1211,7 +1273,11 @@ export default function ChatApp() {
                 updateParticipants(participants.filter((participant) => participant.id !== id))
               }
               keys={settings.keys}
-              resendReady={emailReady(settings)}
+              emailState={{
+                receive: Boolean(emailStatus.inbound),
+                send: emailStatus.canSend,
+                error: emailStatus.error,
+              }}
             />
           </div>
         </div>
@@ -1220,6 +1286,7 @@ export default function ChatApp() {
       <SettingsPanel
         open={settingsOpen}
         settings={settings}
+        emailStatus={emailStatus}
         onChange={setSettings}
         onClose={() => setSettingsOpen(false)}
         onClearAll={() => {

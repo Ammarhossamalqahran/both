@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { resendError, resolveFrom, resolveInbound, resolveKey, resolveStatus } from "@/lib/server/resend";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,13 +22,32 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  const key = body.key?.trim();
-  const from = body.from?.trim();
+  const key = resolveKey(body.key);
+  let from = resolveFrom(body.from);
   const to = body.to?.trim();
   const subject = body.subject?.trim();
+  const replyTo = body.replyTo?.trim() || resolveInbound();
 
-  if (!key) return NextResponse.json({ error: "No Resend API key. Add one in Settings." }, { status: 400 });
-  if (!from) return NextResponse.json({ error: "No sending address. Add one in Settings." }, { status: 400 });
+  if (!key) {
+    return NextResponse.json(
+      { error: "No Resend API key on the server or in Settings." },
+      { status: 400 },
+    );
+  }
+  if (!from) {
+    const status = await resolveStatus({ key, address: replyTo });
+    if (status.from) from = status.from;
+    if (!status.canSend) {
+      return NextResponse.json(
+        {
+          error:
+            status.error ||
+            "Resend will not send to another address until a domain is verified in Resend.",
+        },
+        { status: 400 },
+      );
+    }
+  }
   if (!to) return NextResponse.json({ error: "This email agent has no address." }, { status: 400 });
   if (!subject) return NextResponse.json({ error: "No subject." }, { status: 400 });
   if (!body.text?.trim()) return NextResponse.json({ error: "Nothing to send." }, { status: 400 });
@@ -45,7 +65,7 @@ export async function POST(request: Request) {
         to: [to],
         subject,
         text: body.text,
-        reply_to: body.replyTo?.trim() ? [body.replyTo.trim()] : undefined,
+        reply_to: replyTo ? [replyTo] : undefined,
       }),
       signal: request.signal,
     });
@@ -65,8 +85,11 @@ export async function POST(request: Request) {
   }
 
   if (!response.ok) {
-    const detail = parsed?.message || parsed?.name || raw.slice(0, 300) || `HTTP ${response.status}`;
-    return NextResponse.json({ error: `Resend: ${detail}` }, { status: response.status === 401 ? 401 : 400 });
+    const detail = resendError(raw, response.status);
+    return NextResponse.json(
+      { error: detail },
+      { status: response.status === 401 || response.status === 403 ? 401 : 400 },
+    );
   }
 
   return NextResponse.json({ id: parsed?.id ?? null });
