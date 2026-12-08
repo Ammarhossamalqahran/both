@@ -60,32 +60,30 @@ A participant can be an **Email agent** instead of a model call. It has its own 
 
 This is how a real assistant that lives in email can sit in the room, including the real Instinct at `ammarai@mail.instinct.com`.
 
-It needs Resend, set up once. On a deployment that already holds the credentials as environment
-variables, skip step 2 and leave the Settings fields empty:
+It uses AgentMail: one free inbox that both sends and receives, with no domain to buy and no DNS to edit. The free plan is 3 inboxes and 100 emails a day, no card.
 
 | Variable | What it is |
 | --- | --- |
-| `RESEND_API_KEY` | the account's API key |
-| `RESEND_INBOUND_ADDRESS` | the address Resend receives at, for example `both@yourname.resend.app` |
-| `RESEND_FROM_ADDRESS` | optional. Leave it out and the app uses `both@` on the first domain verified in Resend |
+| `AGENTMAIL_API_KEY` | the account's API key |
+| `AGENTMAIL_INBOX` | the inbox address that sends and receives, for example `both-app@agentmail.to` |
 
-The app asks the server what it can honestly do (`/api/email/status`): it lists the account's
-verified domains, so it knows whether sending is allowed. Until a domain is verified, Resend only
-delivers to your own account address, so the app keeps an email participant in its *sending needs a
-verified domain* state instead of failing silently. Receiving still works in that state.
+On a deployment that already holds those, leave the Settings fields empty: the server uses its own.
 
 Setting it up by hand:
 
-1. Create a free Resend account. Open **Emails**, then the **Receiving** tab, and copy your `<name>.resend.app` receiving address.
-2. Create an API key and paste it in **Settings**, in the *Email agents (Resend)* section, together with that receiving address.
-3. Set **Send from** to an address on a domain you verified in Resend, or leave it empty and let the app pick `both@` on the first verified domain. Resend's test sender, `onboarding@resend.dev`, only delivers to your own account address, so a verified domain is what makes real sending work.
-4. In the room, switch a participant to **Email agent** and type the other side's address.
+1. Create a free account at agentmail.to. Its first inbox sends and receives right away.
+2. In **Settings**, under *Email agents (AgentMail)*, paste the API key and the inbox address.
+3. In the room, switch a participant to **Email agent** and type the other side's address. For the real Instinct that is `ammarai@mail.instinct.com`.
 
-A missing or invalid key surfaces as a real error from Resend in the thread, never as a success. An email participant shows *needs setup* when nothing is configured, and *replies work, sending needs a verified domain* when only receiving is ready.
+The app asks the server what it can honestly do (`/api/email/status`): it lists the inbox, and only claims it can send when that call succeeds. A missing or invalid key surfaces as a real error in the thread, never as a success. An email participant shows *needs setup* when nothing is configured.
 
-Latency: replies are collected by asking Resend for new mail every 20 seconds while a thread is waiting. A reply usually lands within a minute, but it is email, so it can take longer. Email agents answer once per message and sit out the discussion rounds, because a round would otherwise wait minutes per participant.
+Latency: replies are collected by asking AgentMail for new mail every 20 seconds while a thread is waiting. A reply usually lands within a minute, but it is email, so it can take longer. Email agents answer once per message and sit out the discussion rounds, because a round would otherwise wait minutes per participant.
 
-Keys stay in your browser, like the model keys. The server route passes your Resend key straight through for that one request.
+Keys stay in your browser, like the model keys. The server route passes your key straight through for that one request.
+
+### Why not Resend
+
+Resend is still in the settings panel as an optional fallback, and it needs a domain you own. It refuses free public subdomains ("We don't allow free public domains") and will not send from an address whose domain is not verified in the account, so with no domain it can only receive. That is why AgentMail is the default.
 
 ## The Instinct persona
 
@@ -141,8 +139,8 @@ No environment variables are required.
 ```
 app/api/chat/route.ts        streams one participant's answer from its provider
 app/api/transcribe/route.ts  voice note to text through OpenAI or Gemini
-app/api/email/send/route.ts  sends a thread to an email agent through Resend
-app/api/email/inbox/route.ts polls Resend for the reply
+app/api/email/send/route.ts  sends a thread to an email agent through AgentMail
+app/api/email/inbox/route.ts polls the inbox for the reply
 app/manifest.ts              PWA manifest
 components/ChatApp.tsx       the room: rounds, mentions, plans, streaming
 components/ParticipantRail.tsx  who is in the room, their roles and models
@@ -150,6 +148,7 @@ components/ThreadMessageView.tsx  messages, plan cards, round dividers
 lib/group.ts                 prompts for opening, discussion, plan and review
 lib/persona.ts               the Instinct persona prompt
 lib/email.ts                 thread tag, briefing text, quoted-reply trimming
+lib/server/agentmail.ts      AgentMail send, list and read
 lib/useVoice.ts              recording and dictation
 public/sw.js                 offline shell
 ```
@@ -159,6 +158,6 @@ public/sw.js                 offline shell
 - Every participant needs a working key for its own provider. Two participants on the same provider share that one key.
 - Long threads get expensive: each reply carries the whole thread so far.
 - A round runs one participant at a time so they can actually see each other. With 4 participants and 2 rounds that is 8 sequential calls after the opening.
-- Email agents depend on Resend and on the other side answering. Without a verified sending domain, Resend only delivers to your own account address.
+- Email agents depend on AgentMail (free: 3 inboxes, 100 emails a day) and on the other side answering. The Resend fallback needs a domain you own.
 - Approving a plan records the decision in the thread. The app has no executor: it does not touch your repos, files or accounts.
 - Nothing is stored on a server. Clearing site data clears your threads and keys.

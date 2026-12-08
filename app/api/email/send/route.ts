@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { resolveAgentInbox, resolveAgentKey, sendMessage } from "@/lib/server/agentmail";
 import { resendError, resolveFrom, resolveInbound, resolveKey, resolveStatus } from "@/lib/server/resend";
 
 export const runtime = "nodejs";
@@ -6,6 +7,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 type Body = {
+  agentKey?: string;
+  inbox?: string;
   key?: string;
   from?: string;
   to?: string;
@@ -22,15 +25,43 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  const key = resolveKey(body.key);
-  let from = resolveFrom(body.from);
   const to = body.to?.trim();
   const subject = body.subject?.trim();
+
+  if (!to) return NextResponse.json({ error: "This email agent has no address." }, { status: 400 });
+  if (!subject) return NextResponse.json({ error: "No subject." }, { status: 400 });
+  if (!body.text?.trim()) return NextResponse.json({ error: "Nothing to send." }, { status: 400 });
+
+  const agentKey = resolveAgentKey(body.agentKey);
+  const inbox = resolveAgentInbox(body.inbox);
+
+  if (agentKey && inbox) {
+    try {
+      const sent = await sendMessage(agentKey, inbox, { to, subject, text: body.text });
+      return NextResponse.json({ id: sent.id, threadId: sent.threadId, transport: "agentmail", from: inbox });
+    } catch (error) {
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : "Could not send the email." },
+        { status: 502 },
+      );
+    }
+  }
+
+  if (agentKey && !inbox) {
+    return NextResponse.json(
+      { error: "The AgentMail key is set but no inbox address is. Add the address in Settings." },
+      { status: 400 },
+    );
+  }
+
+  // Optional fallback: Resend, which can only send from a domain you own.
+  const key = resolveKey(body.key);
+  let from = resolveFrom(body.from);
   const replyTo = body.replyTo?.trim() || resolveInbound();
 
   if (!key) {
     return NextResponse.json(
-      { error: "No Resend API key on the server or in Settings." },
+      { error: "No email transport configured. Add an AgentMail key and inbox in Settings." },
       { status: 400 },
     );
   }
@@ -48,9 +79,6 @@ export async function POST(request: Request) {
       );
     }
   }
-  if (!to) return NextResponse.json({ error: "This email agent has no address." }, { status: 400 });
-  if (!subject) return NextResponse.json({ error: "No subject." }, { status: 400 });
-  if (!body.text?.trim()) return NextResponse.json({ error: "Nothing to send." }, { status: 400 });
 
   let response: Response;
   try {
@@ -92,5 +120,5 @@ export async function POST(request: Request) {
     );
   }
 
-  return NextResponse.json({ id: parsed?.id ?? null });
+  return NextResponse.json({ id: parsed?.id ?? null, transport: "resend" });
 }

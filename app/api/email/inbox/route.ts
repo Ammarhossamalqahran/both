@@ -1,11 +1,20 @@
 import { NextResponse } from "next/server";
+import {
+  listMessages,
+  readMessage,
+  resolveAgentInbox,
+  resolveAgentKey,
+  stripSignature,
+} from "@/lib/server/agentmail";
 import { resendError, resolveInbound, resolveKey } from "@/lib/server/resend";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-type Body = { key?: string; address?: string; token?: string };
+type Body = { agentKey?: string; inbox?: string; key?: string; address?: string; token?: string };
+
+type Reply = { id: string; from: string; subject: string; createdAt: string; text: string };
 
 type Listed = {
   id?: string;
@@ -15,10 +24,10 @@ type Listed = {
   to?: string[];
 };
 
-const BASE = "https://api.resend.com";
+const RESEND_BASE = "https://api.resend.com";
 
-async function listReceived(key: string, address: string): Promise<Listed[]> {
-  const url = `${BASE}/emails/receiving?to=${encodeURIComponent(address)}&limit=50`;
+async function listReceivedResend(key: string, address: string): Promise<Listed[]> {
+  const url = `${RESEND_BASE}/emails/receiving?to=${encodeURIComponent(address)}&limit=50`;
   const response = await fetch(url, { headers: { authorization: `Bearer ${key}` } });
   const raw = await response.text();
   if (!response.ok) throw new Error(resendError(raw, response.status));
@@ -26,8 +35,8 @@ async function listReceived(key: string, address: string): Promise<Listed[]> {
   return Array.isArray(parsed.data) ? parsed.data : [];
 }
 
-async function readReceived(key: string, id: string): Promise<{ text: string; html: string }> {
-  const response = await fetch(`${BASE}/emails/receiving/${id}`, {
+async function readReceivedResend(key: string, id: string): Promise<{ text: string; html: string }> {
+  const response = await fetch(`${RESEND_BASE}/emails/receiving/${id}`, {
     headers: { authorization: `Bearer ${key}` },
   });
   const raw = await response.text();
@@ -44,12 +53,58 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
+  const token = body.token?.trim();
+  if (!token) return NextResponse.json({ error: "No thread tag." }, { status: 400 });
+
+  const agentKey = resolveAgentKey(body.agentKey);
+  const inbox = resolveAgentInbox(body.inbox);
+
+  // AgentMail: the same inbox that sent the message receives the reply.
+  if (agentKey && inbox) {
+    let listed;
+    try {
+      listed = await listMessages(agentKey, inbox);
+    } catch (error) {
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : "Could not list the inbox." },
+        { status: 502 },
+      );
+    }
+
+    const tagged = listed
+      .filter((item) => (item.labels || []).includes("received"))
+      .filter((item) => (item.subject || "").toLowerCase().includes(token.toLowerCase()))
+      .sort((a, b) => (b.timestamp || "").localeCompare(a.timestamp || ""))
+      .slice(0, 5);
+
+    const replies: Reply[] = [];
+    for (const item of tagged) {
+      try {
+        const { text } = await readMessage(agentKey, inbox, item.message_id);
+        replies.push({
+          id: item.message_id,
+          from: item.from || "",
+          subject: item.subject || "",
+          createdAt: item.timestamp || "",
+          text: stripSignature(text),
+        });
+      } catch {
+        /* one unreadable email should not sink the poll */
+      }
+    }
+
+    return NextResponse.json({ replies, transport: "agentmail" });
+  }
+
+  // Optional fallback: Resend receiving.
   const key = resolveKey(body.key);
   const address = resolveInbound(body.address);
-  const token = body.token?.trim();
 
   if (!key) {
-    return NextResponse.json({ error: "No Resend API key on the server or in Settings." }, { status: 400 });
+    return NextResponse.json(
+      { error: "No email transport configured. Add an AgentMail key and inbox in Settings." },
+      { status: 400 },
+    );
   }
   if (!address) {
     return NextResponse.json(
@@ -57,11 +112,10 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  if (!token) return NextResponse.json({ error: "No thread tag." }, { status: 400 });
 
   let listed: Listed[];
   try {
-    listed = await listReceived(key, address);
+    listed = await listReceivedResend(key, address);
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Could not list received email." },
@@ -70,12 +124,12 @@ export async function POST(request: Request) {
   }
 
   const tagged = listed.filter((item) => (item.subject || "").toLowerCase().includes(token.toLowerCase()));
-  const replies: { id: string; from: string; subject: string; createdAt: string; text: string }[] = [];
+  const replies: Reply[] = [];
 
   for (const item of tagged.slice(0, 5)) {
     if (!item.id) continue;
     try {
-      const { text } = await readReceived(key, item.id);
+      const { text } = await readReceivedResend(key, item.id);
       replies.push({
         id: item.id,
         from: item.from || "",
@@ -88,5 +142,5 @@ export async function POST(request: Request) {
     }
   }
 
-  return NextResponse.json({ replies });
+  return NextResponse.json({ replies, transport: "resend" });
 }

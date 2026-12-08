@@ -141,6 +141,8 @@ export default function ChatApp() {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
+            agentKey: settings.agentmail.key,
+            inbox: settings.agentmail.inbox,
             key: settings.resend.key,
             from: settings.resend.from,
             address: settings.resend.inbound,
@@ -164,7 +166,7 @@ export default function ChatApp() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [ready, settings.resend.key, settings.resend.from, settings.resend.inbound]);
+  }, [ready, settings.agentmail.key, settings.agentmail.inbox, settings.resend.key, settings.resend.from, settings.resend.inbound]);
 
   useEffect(() => {
     if (!ready) return;
@@ -371,12 +373,12 @@ export default function ChatApp() {
         }
         const status = emailStatusRef.current;
         if (!status.canSend) {
-          const reason = status.error || "Resend cannot send to another address yet.";
+          const reason = status.error || "Email is not set up for this deployment yet.";
           patchMessage(convoId, messageId, {
             status: "error",
             error: status.inbound
               ? `${reason} Replies still arrive at ${status.inbound}.`
-              : `${reason} Add a Resend key in Settings if the deployment has none.`,
+              : `${reason} Add an AgentMail key and inbox in Settings.`,
           });
           return;
         }
@@ -394,6 +396,8 @@ export default function ChatApp() {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
+              agentKey: settingsRef.current.agentmail.key,
+              inbox: settingsRef.current.agentmail.inbox,
               key: settingsRef.current.resend.key,
               from: settingsRef.current.resend.from,
               to: address,
@@ -569,6 +573,8 @@ export default function ChatApp() {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
+            agentKey: settingsRef.current.agentmail.key,
+            inbox: settingsRef.current.agentmail.inbox,
             key: settingsRef.current.resend.key,
             address: settingsRef.current.resend.inbound,
             token: threadToken(current.id),

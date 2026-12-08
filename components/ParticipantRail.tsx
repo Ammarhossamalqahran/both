@@ -180,10 +180,10 @@ export default function ParticipantRail({
                       )}
                     />
                     {!emailState.receive
-                      ? "Needs setup: no Resend key or receiving address yet."
+                      ? "Needs setup: no AgentMail key or inbox address yet."
                       : emailState.send
                         ? "Sends the thread by email and posts the reply here."
-                        : "Replies work. Sending needs a domain verified in Resend."}
+                        : "Replies work. Sending needs a domain you own in Resend."}
                   </p>
                 </div>
               ) : (

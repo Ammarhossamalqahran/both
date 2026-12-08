@@ -41,6 +41,7 @@ export const defaultSettings: Settings = {
   systemPrompt: "",
   rounds: 2,
   participants: defaultParticipants,
+  agentmail: { key: "", inbox: "" },
   resend: { key: "", from: "", inbound: "" },
 };
 
@@ -92,6 +93,7 @@ export function loadSettings(): Settings {
           ? parsed.participants
           : defaultSettings.participants,
       rounds: typeof parsed.rounds === "number" ? parsed.rounds : defaultSettings.rounds,
+      agentmail: { ...defaultSettings.agentmail, ...(parsed.agentmail || {}) },
       resend: { ...defaultSettings.resend, ...(parsed.resend || {}) },
     };
   } catch {

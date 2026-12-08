@@ -109,12 +109,19 @@ export type Conversation = {
 export type VoiceMode = "auto" | "ai" | "browser";
 
 export type EmailSettings = {
-  /** Resend API key. Browser only, sent per request. */
+  /** Resend API key. Browser only, sent per request. Optional fallback. */
   key: string;
   /** Address the app sends from. Must be on a domain verified in Resend. */
   from: string;
   /** Address Resend receives at; replies come back here. */
   inbound: string;
+};
+
+export type AgentMailSettings = {
+  /** AgentMail API key. Typed here only when the deployment does not hold it. */
+  key: string;
+  /** The inbox address that sends and receives, e.g. both-app@agentmail.to. */
+  inbox: string;
 };
 
 export type Settings = {
@@ -124,6 +131,9 @@ export type Settings = {
   rounds: number;
   /** Template for new chats. */
   participants: Participant[];
+  /** Default transport: one AgentMail inbox that sends and receives. */
+  agentmail: AgentMailSettings;
+  /** Optional fallback for people who own a domain verified in Resend. */
   resend: EmailSettings;
 };
 

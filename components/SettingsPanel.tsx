@@ -25,10 +25,11 @@ export default function SettingsPanel({
     canSend: boolean;
     keySource: "browser" | "server" | "none";
     error?: string;
+    transport?: string;
     checked: boolean;
   };
 }) {
-  const [visible, setVisible] = useState<Record<string, boolean>>({ resend: false });
+  const [visible, setVisible] = useState<Record<string, boolean>>({ agentmail: false, resend: false });
   const [savedFlash, setSavedFlash] = useState(false);
 
   if (!open) return null;
@@ -185,17 +186,18 @@ export default function SettingsPanel({
 
           <section>
             <h3 className="text-[12px] font-medium uppercase tracking-wider text-mist">
-              Email agents (Resend)
+              Email agents (AgentMail)
             </h3>
             <p className="mt-1.5 text-[11px] leading-relaxed text-mist-dim">
-              Needed only for participants of type <span className="text-mist">Email agent</span>. Leave the fields
-              empty when the deployment already holds the key. Without them an email participant says it needs
-              setup instead of pretending to be connected.
+              Needed only for participants of type <span className="text-mist">Email agent</span>. One AgentMail
+              inbox both sends and receives, so an assistant is reached by mail and its reply lands back in the
+              thread. The free plan covers 3 inboxes and 100 emails a day with no domain to buy. Leave the fields
+              empty when the deployment already holds the key.
             </p>
             {emailStatus?.checked && (
               <div className="mt-2 space-y-1 rounded-xl border border-line bg-ink-850/60 p-2.5 text-[10.5px] leading-relaxed">
                 <p className="text-mist">
-                  Receiving:{" "}
+                  Address:{" "}
                   <span className="text-chalk">{emailStatus.inbound || "not configured"}</span>
                   {emailStatus.keySource === "server" ? " · key on the server" : ""}
                 </p>
@@ -203,53 +205,100 @@ export default function SettingsPanel({
                   Sending:{" "}
                   {emailStatus.canSend
                     ? `live from ${emailStatus.from}`
-                    : emailStatus.error || "needs a domain verified in Resend"}
+                    : emailStatus.error || "needs an AgentMail key and inbox"}
                 </p>
               </div>
             )}
             <div className="mt-3 space-y-2">
-              {(
-                [
-                  { field: "key" as const, label: "Resend API key", hint: "re_...", mono: true },
-                  { field: "from" as const, label: "Send from", hint: "both@yourdomain.com", mono: true },
-                  { field: "inbound" as const, label: "Receiving address", hint: "both@xxxx.resend.app", mono: true },
-                ]
-              ).map((row) => (
-                <div key={row.field}>
-                  <label className="mb-1 block text-[11.5px] text-chalk">{row.label}</label>
+              <div>
+                <label className="mb-1 block text-[11.5px] text-chalk">AgentMail API key</label>
+                <div className="relative">
                   <input
-                    type={row.field === "key" && !visible.resend ? "password" : "text"}
-                    value={settings.resend[row.field]}
+                    type={visible.agentmail ? "text" : "password"}
+                    value={settings.agentmail.key}
                     onChange={(event) =>
-                      onChange({ ...settings, resend: { ...settings.resend, [row.field]: event.target.value } })
+                      onChange({ ...settings, agentmail: { ...settings.agentmail, key: event.target.value } })
                     }
-                    placeholder={row.hint}
+                    placeholder="am_..."
                     autoComplete="off"
                     spellCheck={false}
-                    className="h-9 w-full rounded-xl border border-line bg-ink-850 px-2.5 font-mono text-[11.5px] text-chalk outline-none placeholder:text-mist-dim focus:border-line-strong"
+                    className="h-9 w-full rounded-xl border border-line bg-ink-850 px-2.5 pr-9 font-mono text-[11.5px] text-chalk outline-none placeholder:text-mist-dim focus:border-line-strong"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setVisible((prev) => ({ ...prev, agentmail: !prev.agentmail }))}
+                    className="absolute right-1 top-1 rounded-lg p-1.5 text-mist-dim transition hover:text-chalk"
+                    aria-label={visible.agentmail ? "Hide key" : "Show key"}
+                  >
+                    {visible.agentmail ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  </button>
                 </div>
-              ))}
+              </div>
+              <div>
+                <label className="mb-1 block text-[11.5px] text-chalk">Inbox address</label>
+                <input
+                  type="text"
+                  value={settings.agentmail.inbox}
+                  onChange={(event) =>
+                    onChange({ ...settings, agentmail: { ...settings.agentmail, inbox: event.target.value } })
+                  }
+                  placeholder="both-app@agentmail.to"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="h-9 w-full rounded-xl border border-line bg-ink-850 px-2.5 font-mono text-[11.5px] text-chalk outline-none placeholder:text-mist-dim focus:border-line-strong"
+                />
+              </div>
             </div>
+            <details className="mt-3 rounded-xl border border-line bg-ink-850/40 p-2.5">
+              <summary className="cursor-pointer text-[11px] text-mist">
+                Fallback: Resend (needs a domain you own)
+              </summary>
+              <p className="mt-1.5 text-[10.5px] leading-relaxed text-mist-dim">
+                Resend will not send from a domain you do not own, and it rejects free public subdomains, so this
+                path only works with a domain you bought and verified there. It is used only when no AgentMail key
+                is set.
+              </p>
+              <div className="mt-2 space-y-2">
+                {(
+                  [
+                    { field: "key" as const, label: "Resend API key", hint: "re_...", mono: true },
+                    { field: "from" as const, label: "Send from", hint: "both@yourdomain.com", mono: true },
+                    { field: "inbound" as const, label: "Receiving address", hint: "both@xxxx.resend.app", mono: true },
+                  ]
+                ).map((row) => (
+                  <div key={row.field}>
+                    <label className="mb-1 block text-[11.5px] text-chalk">{row.label}</label>
+                    <input
+                      type={row.field === "key" && !visible.resend ? "password" : "text"}
+                      value={settings.resend[row.field]}
+                      onChange={(event) =>
+                        onChange({ ...settings, resend: { ...settings.resend, [row.field]: event.target.value } })
+                      }
+                      placeholder={row.hint}
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="h-9 w-full rounded-xl border border-line bg-ink-850 px-2.5 font-mono text-[11.5px] text-chalk outline-none placeholder:text-mist-dim focus:border-line-strong"
+                    />
+                  </div>
+                ))}
+              </div>
+            </details>
             <ol className="mt-2.5 space-y-1 text-[10.5px] leading-relaxed text-mist-dim">
               <li>
-                1. Create a free Resend account, open Emails, then the Receiving tab, and copy your
-                &lt;name&gt;.resend.app address into <span className="text-mist">Receiving address</span>.
+                1. Create a free account at agentmail.to. Its inbox sends and receives immediately, with no DNS.
               </li>
               <li>
-                2. Create an API key and paste it above. Keys stay in this browser, like the model keys.
+                2. Create an API key and paste it above with the inbox address. Keys typed here stay in this
+                browser, like the model keys.
               </li>
               <li>
-                3. <span className="text-mist">Send from</span> must be on a domain you verified in Resend.
-                Resend&apos;s test sender, onboarding@resend.dev, only delivers to your own account address.
-              </li>
-              <li>
-                4. Add an email agent in the room with the other side&apos;s address. For the real Instinct that is
-                ammarai@mail.instinct.com; its reply comes back to your receiving address and appears in the thread.
+                3. Add an email agent in the room with the other side&apos;s address. For the real Instinct that is
+                ammarai@mail.instinct.com; its reply comes back to the inbox and appears in the thread as that
+                participant.
               </li>
             </ol>
             <p className="mt-2 text-[10.5px] leading-relaxed text-amber-300/70">
-              Replies are collected by asking Resend for new mail every 20 seconds while a thread is waiting, so
+              Replies are collected by asking AgentMail for new mail every 20 seconds while a thread is waiting, so
               expect anything from a few seconds to a couple of minutes depending on the other side.
             </p>
           </section>
