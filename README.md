@@ -1,10 +1,10 @@
 # Both
 
-One message. Two minds.
+One message. Several minds.
 
-Both is a small web app where you type a question once and two AI models answer side by side, each in its own column, with a combined thread view when you want the conversation in order. Voice notes, images, video and files all go in from the same composer.
+Both is a small web app where you write one message and 3 to 4 AI models answer in the same thread. They each keep a role, they read what the others said, and they argue it out for a couple of rounds. You can jump in at any point, aim at one of them with `@`, or ask the group to split the work.
 
-It runs on your own API keys. Keys live in your browser's `localStorage` and are sent straight to the provider you picked through this app's own server route. Nothing is stored on the server and nothing is logged.
+Voice notes, images, video and files all go in from the same composer. Everything runs on your own API keys, kept in your browser.
 
 ## Run it locally
 
@@ -15,84 +15,136 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000.
-
-There is no `.env` to fill in. `.env.example` is there only to show that no server-side keys are used.
+Open http://localhost:3000. There is no `.env` to fill in for normal use; `.env.example` only shows the optional proxy overrides.
 
 ## Add your keys
 
-Click the gear icon (or **Settings & API keys** in the sidebar) and paste a key for whichever providers you want:
+Click the gear icon and paste a key for whichever providers you want:
 
 | Provider | Where to get a key | What it can read |
 | --- | --- | --- |
 | OpenAI | https://platform.openai.com/api-keys | images, text files |
 | Anthropic | https://console.anthropic.com/settings/keys | images, PDFs, text files |
 | Google (Gemini) | https://aistudio.google.com/app/apikey | images, PDFs, audio, video, text files |
-| Custom | any OpenAI-compatible API you point a pane at | images, text files |
+| Custom | any OpenAI-compatible API | images, text files |
 
-**A pane will not answer without a key for its provider.** Each pane shows its own error if the key is missing or wrong, and the other pane keeps working.
+A participant will not answer without a key for its own provider. It shows its own error in the thread and the rest of the room keeps working. The dots next to each participant in the room panel are amber until that provider has a key.
 
-Keys are stored only in this browser. Clearing site data, or the "Clear all chats and keys" button in Settings, removes them.
+Keys are stored in `localStorage` only. They are sent to your own server route for one request and straight on to the provider. Nothing is logged and nothing is stored server side.
 
-## Picking models
+## The room
 
-Each pane has its own provider and model picker. The list is in `lib/providers.ts`. If a provider retires a model id, open the picker and paste the current id into **Newer model id?** — no rebuild needed.
+- **Participants.** 2 to 4. Each one has a name, a role you can type (Planner, Builder, Reviewer, anything), and its own provider and model. Edit them in the room panel on the right, or the sheet behind the people icon on a phone.
+- **Opening answers.** Your message goes to everyone. Everyone answers once, in parallel.
+- **Discussion rounds.** After the opening, each participant reads the others and replies again, one after another, for the number of rounds you pick (default 2, set in the room panel). They are told to be short, to name who they are answering, and to disagree or add rather than repeat.
+- **Interjecting.** You can send at any time, including mid-round. Your message stops the current round and goes to everyone.
+- **@mentions.** Type `@` in the composer to aim a message at one participant. They answer first; the others still see it and respond.
+- **Split the work.** The *Split the work* button asks the planner (or the first participant) for a task split as structured data. It shows up as a plan card with an owner per task. *Ask the group to review* has the other participants accept or ask for a change, and those verdicts land on the card.
+- **Stop.** The stop button ends the run after the message currently streaming.
 
-Defaults: GPT-4.1 on the left, Claude Sonnet 4.5 on the right.
+## Propose, then approve
 
-### Custom and OpenAI-compatible endpoints
+A project runs as a cycle, not a single answer:
 
-The fourth provider, **Custom**, points a pane at any OpenAI-compatible API (OpenRouter, Groq, Together, vLLM, Ollama, your own gateway). Open the pane's model picker, choose **Custom**, paste the base URL (`https://api.example.com/v1`), then type the model id. Requests go to `<base>/chat/completions` with the **Custom endpoint** key from Settings.
+1. You describe the project. Everyone answers, comparing concrete options and their trade-offs, including the UX/UI direction where it matters.
+2. They discuss it for the rounds you set. Each turn is short and names who it is answering.
+3. *Split the work* asks the planner for the one final plan: the options compared, the option chosen and why, and the ordered list of who does what. It arrives as a plan card, clearly separate from the back-and-forth.
+4. Nothing runs until you press **Approve** on the card. Approving marks the plan approved in the thread and nothing else: this app does not execute work by itself.
+5. **Ask for a change** puts an `@`-mention in the composer for you. Send it and the room discusses again, then posts a new draft plan (numbered, and the old one is marked replaced). **Reject** does the same in one tap: the room compares the options again and comes back with a different plan.
 
-Optional environment overrides exist for proxying, and are not needed for normal use: `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, `GOOGLE_BASE_URL`.
+Everything stays in the thread. The app sends you nothing outside it.
 
-## Voice notes
+## Email agents
 
-The mic button records in the browser.
+A participant can be an **Email agent** instead of a model call. It has its own address. When your message goes out, the app emails that address the thread, and when a reply arrives it is posted in the thread as that participant.
 
-- **Auto** (default): records a voice note, sends the audio to OpenAI or Gemini for transcription using a key you already saved, and drops the text into the composer. The audio file stays attached, so Gemini can also listen to the actual recording.
-- **AI transcription**: always transcribe through a provider's audio API. Needs an OpenAI or Google key. Anthropic has no audio API.
-- **Browser dictation**: live dictation with the browser's speech engine (Chrome). No key needed, and it works offline, but the text is never sent as audio.
+This is how a real assistant that lives in email can sit in the room, including the real Instinct at `ammarai@mail.instinct.com`.
 
-Voice mode is in Settings. Recordings are capped by the browser's own limits; anything over 24 MB per file is skipped.
+It needs Resend, set up once:
+
+1. Create a free Resend account. Open **Emails**, then the **Receiving** tab, and copy your `<name>.resend.app` receiving address.
+2. Create an API key and paste it in **Settings**, in the *Email agents (Resend)* section, together with that receiving address.
+3. Set **Send from** to an address on a domain you verified in Resend. Resend's test sender, `onboarding@resend.dev`, only delivers to your own account address, so a verified domain is what makes real sending work.
+4. In the room, switch a participant to **Email agent** and type the other side's address.
+
+Until those fields are filled in, an email participant shows *needs setup* and says so in the thread. It never pretends to be connected.
+
+Latency: replies are collected by asking Resend for new mail every 20 seconds while a thread is waiting. A reply usually lands within a minute, but it is email, so it can take longer. Email agents answer once per message and sit out the discussion rounds, because a round would otherwise wait minutes per participant.
+
+Keys stay in your browser, like the model keys. The server route passes your Resend key straight through for that one request.
+
+## The Instinct persona
+
+One participant can be switched to the **Instinct persona**: a prompt that copies this assistant's working style (plain words, no filler, short answers, honest about limits, follows you between Arabic and English). It runs on whichever provider and key you give that participant.
+
+It is a persona, not the Instinct service. Instinct has no public API, so this participant is a copy of the style running on your own key, and the app labels it that way. The switch is in each participant's card in the room panel.
+
+The real thing joins a different way: add it as an **Email agent** at `ammarai@mail.instinct.com` (see above). That path is a real round trip, so it is slower than a model call, and its answers are the actual assistant rather than a copy.
+
+## Voice
+
+The mic records in the browser.
+
+- **Auto** (default): records, transcribes through OpenAI or Gemini with a key you already saved, and drops the text into the composer. The audio stays attached, so a model that hears audio can use it too.
+- **AI transcription**: always transcribe through a provider. Needs an OpenAI or Google key. Anthropic has no audio API.
+- **Browser dictation**: live dictation with the browser's speech engine. No key needed.
+
+Voice mode is in Settings.
 
 ## Attachments
 
-Attach from the paperclip, drag and drop, or paste an image. Files go to the models that accept them:
+Images, PDFs, audio, video, text and code files from the composer, drag and drop, or paste. The composer marks what each participant cannot read before you send, and the message shows it too. Nothing is dropped silently.
 
-- Images: all three providers.
-- PDFs: Anthropic and Gemini.
-- Audio and video: Gemini.
-- Text, code and CSV: sent inline to all three.
+## Install on your phone
 
-When a file cannot reach one pane, the composer says so before you send, and the answer card lists what that model could not read. Nothing is silently dropped.
+Both is a PWA. Open the live URL on your phone:
 
-## Deploy to Vercel
+- **iPhone**: Share, then *Add to Home Screen*.
+- **Android**: the browser offers *Install app*, or use the download icon in the header when it appears.
+
+It opens full screen with no browser chrome. The app shell loads offline; model replies obviously need a connection.
+
+## Providers
+
+OpenAI, Anthropic and Google have their own request builders in `lib/server/provider-requests.ts`. The fourth provider, **Custom**, points a participant at any OpenAI-compatible endpoint (OpenRouter, Groq, Together, vLLM, Ollama, your own gateway): pick Custom in that participant's model picker, paste the base URL, and type the model id.
+
+If a provider is not OpenAI-compatible (Hyv, for example, if its API turns out not to be), pointing Custom at it will not work. It needs its own request builder in `lib/server/provider-requests.ts` and its own key row. Check the provider's docs before assuming the Custom pane covers it.
+
+Model ids change. If a preset stops working, paste the current id into *Newer model id?* in the picker. No rebuild needed.
+
+## Deploy
+
+The repo is connected to Vercel, so a push to `main` deploys. To deploy a copy yourself:
 
 ```bash
 npx vercel
 ```
 
-Or import the repo at https://vercel.com/new. There are no environment variables to set: the app is a Next.js App Router project with two server routes (`/api/chat`, `/api/transcribe`) that pass your browser-side key through to the provider for that one request.
+No environment variables are required.
 
-## How it fits together
+## Project layout
 
 ```
-app/
-  page.tsx                 the app shell
-  api/chat/route.ts        streams a provider answer back as server-sent events
-  api/transcribe/route.ts  voice note to text (OpenAI or Gemini)
-components/                composer, panes, thread view, settings, markdown
-lib/providers.ts           provider metadata, model list, what each can read
-lib/server/                per-provider request builders (OpenAI, Anthropic, Gemini)
-lib/store.ts               localStorage persistence
+app/api/chat/route.ts        streams one participant's answer from its provider
+app/api/transcribe/route.ts  voice note to text through OpenAI or Gemini
+app/api/email/send/route.ts  sends a thread to an email agent through Resend
+app/api/email/inbox/route.ts polls Resend for the reply
+app/manifest.ts              PWA manifest
+components/ChatApp.tsx       the room: rounds, mentions, plans, streaming
+components/ParticipantRail.tsx  who is in the room, their roles and models
+components/ThreadMessageView.tsx  messages, plan cards, round dividers
+lib/group.ts                 prompts for opening, discussion, plan and review
+lib/persona.ts               the Instinct persona prompt
+lib/email.ts                 thread tag, briefing text, quoted-reply trimming
+lib/useVoice.ts              recording and dictation
+public/sw.js                 offline shell
 ```
 
-Chats are kept in this browser only. Long conversations with many images can hit the storage quota; the app then keeps the text and drops older attachments from storage.
+## Limits worth knowing
 
-## Troubleshooting
-
-- **"Add your ... API key"** — that pane has no key. Settings, paste, done.
-- **401 from a provider** — the key is wrong, expired, or has no credit.
-- **404 or "model not found"** — the model id was retired. Paste the current id in the model picker.
-- **Mic does nothing** — allow microphone access for the site. Browser dictation needs Chrome or Edge.
+- Every participant needs a working key for its own provider. Two participants on the same provider share that one key.
+- Long threads get expensive: each reply carries the whole thread so far.
+- A round runs one participant at a time so they can actually see each other. With 4 participants and 2 rounds that is 8 sequential calls after the opening.
+- Email agents depend on Resend and on the other side answering. Without a verified sending domain, Resend only delivers to your own account address.
+- Approving a plan records the decision in the thread. The app has no executor: it does not touch your repos, files or accounts.
+- Nothing is stored on a server. Clearing site data clears your threads and keys.

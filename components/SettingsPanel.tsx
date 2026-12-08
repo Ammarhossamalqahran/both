@@ -1,11 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Eye, EyeOff, ExternalLink, KeyRound, X } from "lucide-react";
+import { Check, ExternalLink, Eye, EyeOff, KeyRound, X } from "lucide-react";
 import { PROVIDERS, PROVIDER_ORDER } from "@/lib/providers";
 import type { Settings, VoiceMode } from "@/lib/types";
 import { cx } from "@/lib/utils";
-import ModelPicker from "./ModelPicker";
 
 export default function SettingsPanel({
   open,
@@ -20,7 +19,7 @@ export default function SettingsPanel({
   onClose: () => void;
   onClearAll: () => void;
 }) {
-  const [visible, setVisible] = useState<Record<string, boolean>>({});
+  const [visible, setVisible] = useState<Record<string, boolean>>({ resend: false });
   const [savedFlash, setSavedFlash] = useState(false);
 
   if (!open) return null;
@@ -35,7 +34,7 @@ export default function SettingsPanel({
     {
       id: "auto",
       title: "Auto",
-      body: "Use a provider's audio API when a key exists, otherwise browser dictation.",
+      body: "Use a provider's audio API when a key exists, otherwise attach the audio untranscribed.",
     },
     { id: "ai", title: "AI transcription", body: "Record a voice note and send the audio to OpenAI or Gemini." },
     { id: "browser", title: "Browser dictation", body: "Live dictation with the browser's own speech engine." },
@@ -80,10 +79,7 @@ export default function SettingsPanel({
                   <div key={provider}>
                     <div className="mb-1.5 flex items-center justify-between">
                       <label className="flex items-center gap-2 text-[12.5px] text-chalk">
-                        <span
-                          className="h-1.5 w-1.5 rounded-full"
-                          style={{ background: meta.accent }}
-                        />
+                        <span className="h-1.5 w-1.5 rounded-full" style={{ background: meta.accent }} />
                         {provider === "custom" ? "Custom endpoint" : meta.name}
                         {settings.keys[provider] ? (
                           <span className="text-[11px] text-emerald-400/80">connected</span>
@@ -138,24 +134,19 @@ export default function SettingsPanel({
           </section>
 
           <section>
-            <h3 className="text-[12px] font-medium uppercase tracking-wider text-mist">Default panes</h3>
-            <div className="mt-3 space-y-2">
-              <ModelPicker
-                label="Left"
-                config={settings.panes[0]}
-                onChange={(next) =>
-                  onChange({ ...settings, panes: [next, settings.panes[1]] })
-                }
-              />
-              <ModelPicker
-                label="Right"
-                config={settings.panes[1]}
-                onChange={(next) =>
-                  onChange({ ...settings, panes: [settings.panes[0], next] })
-                }
-              />
-            </div>
-            <p className="mt-2 text-[11px] text-mist-dim">Used for new chats. Each chat keeps its own pair.</p>
+            <h3 className="text-[12px] font-medium uppercase tracking-wider text-mist">
+              Shared instruction
+            </h3>
+            <textarea
+              value={settings.systemPrompt}
+              onChange={(event) => onChange({ ...settings, systemPrompt: event.target.value })}
+              rows={3}
+              placeholder="Optional. Sent to every participant in the room before every reply."
+              className="mt-3 w-full resize-y rounded-xl border border-line bg-ink-850 px-3 py-2.5 text-[12.5px] leading-relaxed text-chalk outline-none placeholder:text-mist-dim focus:border-line-strong"
+            />
+            <p className="mt-2 text-[11px] text-mist-dim">
+              Each participant also gets its own role and, if you switch it on, the Instinct persona prompt.
+            </p>
           </section>
 
           <section>
@@ -175,38 +166,87 @@ export default function SettingsPanel({
                 >
                   <span className="flex items-center justify-between text-[12.5px] text-chalk">
                     {mode.title}
-                    {settings.voiceMode === mode.id && (
-                      <Check className="h-3.5 w-3.5 text-emerald-400" />
-                    )}
+                    {settings.voiceMode === mode.id && <Check className="h-3.5 w-3.5 text-emerald-400" />}
                   </span>
-                  <span className="mt-0.5 block text-[11px] leading-snug text-mist-dim">
-                    {mode.body}
-                  </span>
+                  <span className="mt-0.5 block text-[11px] leading-snug text-mist-dim">{mode.body}</span>
                 </button>
               ))}
             </div>
           </section>
 
           <section>
-            <h3 className="text-[12px] font-medium uppercase tracking-wider text-mist">System prompt</h3>
-            <textarea
-              value={settings.systemPrompt}
-              onChange={(event) => onChange({ ...settings, systemPrompt: event.target.value })}
-              rows={3}
-              placeholder="Optional. Sent to both models before every message."
-              className="mt-3 w-full resize-y rounded-xl border border-line bg-ink-850 px-3 py-2.5 text-[12.5px] leading-relaxed text-chalk outline-none placeholder:text-mist-dim focus:border-line-strong"
-            />
+            <h3 className="text-[12px] font-medium uppercase tracking-wider text-mist">
+              Email agents (Resend)
+            </h3>
+            <p className="mt-1.5 text-[11px] leading-relaxed text-mist-dim">
+              Needed only for participants of type <span className="text-mist">Email agent</span>. Without these,
+              an email participant says it needs setup instead of pretending to be connected.
+            </p>
+            <div className="mt-3 space-y-2">
+              {(
+                [
+                  { field: "key" as const, label: "Resend API key", hint: "re_...", mono: true },
+                  { field: "from" as const, label: "Send from", hint: "both@yourdomain.com", mono: true },
+                  { field: "inbound" as const, label: "Receiving address", hint: "both@xxxx.resend.app", mono: true },
+                ]
+              ).map((row) => (
+                <div key={row.field}>
+                  <label className="mb-1 block text-[11.5px] text-chalk">{row.label}</label>
+                  <input
+                    type={row.field === "key" && !visible.resend ? "password" : "text"}
+                    value={settings.resend[row.field]}
+                    onChange={(event) =>
+                      onChange({ ...settings, resend: { ...settings.resend, [row.field]: event.target.value } })
+                    }
+                    placeholder={row.hint}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="h-9 w-full rounded-xl border border-line bg-ink-850 px-2.5 font-mono text-[11.5px] text-chalk outline-none placeholder:text-mist-dim focus:border-line-strong"
+                  />
+                </div>
+              ))}
+            </div>
+            <ol className="mt-2.5 space-y-1 text-[10.5px] leading-relaxed text-mist-dim">
+              <li>
+                1. Create a free Resend account, open Emails, then the Receiving tab, and copy your
+                &lt;name&gt;.resend.app address into <span className="text-mist">Receiving address</span>.
+              </li>
+              <li>
+                2. Create an API key and paste it above. Keys stay in this browser, like the model keys.
+              </li>
+              <li>
+                3. <span className="text-mist">Send from</span> must be on a domain you verified in Resend.
+                Resend&apos;s test sender, onboarding@resend.dev, only delivers to your own account address.
+              </li>
+              <li>
+                4. Add an email agent in the room with the other side&apos;s address. For the real Instinct that is
+                ammarai@mail.instinct.com; its reply comes back to your receiving address and appears in the thread.
+              </li>
+            </ol>
+            <p className="mt-2 text-[10.5px] leading-relaxed text-amber-300/70">
+              Replies are collected by asking Resend for new mail every 20 seconds while a thread is waiting, so
+              expect anything from a few seconds to a couple of minutes depending on the other side.
+            </p>
+          </section>
+
+          <section>
+            <h3 className="text-[12px] font-medium uppercase tracking-wider text-mist">Install on your phone</h3>
+            <p className="mt-2 text-[11.5px] leading-relaxed text-mist-dim">
+              Open this site on your phone and use the browser&apos;s own install action: Share, then Add to Home
+              Screen on iPhone, or the install prompt on Android. It opens full screen and the shell still loads
+              without a connection. Model replies always need the network.
+            </p>
           </section>
 
           <section className="border-t border-line pt-4">
             <button
               type="button"
               onClick={() => {
-                if (window.confirm("Delete every chat and every saved key in this browser?")) onClearAll();
+                if (window.confirm("Delete every thread and every saved key in this browser?")) onClearAll();
               }}
               className="text-[12px] text-red-400/90 transition hover:text-red-300"
             >
-              Clear all chats and keys
+              Clear all threads and keys
             </button>
           </section>
         </div>

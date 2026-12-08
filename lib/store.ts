@@ -1,31 +1,79 @@
-import type { Conversation, PaneConfig, Settings } from "./types";
+import { PARTICIPANT_COLORS } from "./group";
+import { INSTINCT_PERSONA_NAME } from "./persona";
 import { PROVIDERS } from "./providers";
+import type { Conversation, Participant, Settings } from "./types";
 import { uid } from "./utils";
 
-const SETTINGS_KEY = "both:settings:v1";
-const CONVOS_KEY = "both:conversations:v1";
+const SETTINGS_KEY = "both:settings:v2";
+const CONVOS_KEY = "both:conversations:v2";
 
-export const defaultPanes: [PaneConfig, PaneConfig] = [
-  { provider: "openai", model: PROVIDERS.openai.defaultModel },
-  { provider: "anthropic", model: PROVIDERS.anthropic.defaultModel },
+export const defaultParticipants: Participant[] = [
+  {
+    id: "p-nova",
+    name: "Nova",
+    role: "Planner",
+    provider: "openai",
+    model: PROVIDERS.openai.defaultModel,
+    color: PARTICIPANT_COLORS[0],
+  },
+  {
+    id: "p-instinct",
+    name: INSTINCT_PERSONA_NAME,
+    role: "Assistant",
+    provider: "anthropic",
+    model: PROVIDERS.anthropic.defaultModel,
+    color: PARTICIPANT_COLORS[1],
+    persona: "instinct",
+  },
+  {
+    id: "p-kai",
+    name: "Kai",
+    role: "Reviewer",
+    provider: "google",
+    model: PROVIDERS.google.defaultModel,
+    color: PARTICIPANT_COLORS[2],
+  },
 ];
 
 export const defaultSettings: Settings = {
   keys: { openai: "", anthropic: "", google: "", custom: "" },
-  panes: defaultPanes,
-  systemPrompt: "",
   voiceMode: "auto",
+  systemPrompt: "",
+  rounds: 2,
+  participants: defaultParticipants,
+  resend: { key: "", from: "", inbound: "" },
 };
 
-export function newConversation(panes: [PaneConfig, PaneConfig]): Conversation {
+export function newConversation(participants: Participant[], rounds: number): Conversation {
   const now = Date.now();
   return {
     id: uid(),
-    title: "New chat",
+    title: "New thread",
     createdAt: now,
     updatedAt: now,
-    panes: [{ ...panes[0] }, { ...panes[1] }],
-    turns: [],
+    participants: participants.map((p) => ({ ...p })),
+    messages: [],
+    rounds,
+  };
+}
+
+export function newParticipant(existing: Participant[], kind: "model" | "email" = "model"): Participant {
+  const used = new Set(existing.map((p) => p.color));
+  const color = PARTICIPANT_COLORS.find((c) => !used.has(c)) ?? PARTICIPANT_COLORS[0];
+  const name = ["Nova", "Ada", "Kai", "Vera", "Milo", "Juno"].find(
+    (n) => !existing.some((p) => p.name.toLowerCase() === n.toLowerCase()),
+  ) ?? "New mind";
+  const index = existing.length % 3;
+  const provider = (["openai", "anthropic", "google"] as const)[index];
+  return {
+    id: uid(),
+    name: kind === "email" ? "Agent" : name,
+    role: kind === "email" ? "External agent" : "Researcher",
+    provider,
+    model: PROVIDERS[provider].defaultModel,
+    color,
+    kind,
+    address: kind === "email" ? "" : undefined,
   };
 }
 
@@ -39,7 +87,12 @@ export function loadSettings(): Settings {
       ...defaultSettings,
       ...parsed,
       keys: { ...defaultSettings.keys, ...(parsed.keys || {}) },
-      panes: parsed.panes && parsed.panes.length === 2 ? parsed.panes : defaultSettings.panes,
+      participants:
+        Array.isArray(parsed.participants) && parsed.participants.length >= 2
+          ? parsed.participants
+          : defaultSettings.participants,
+      rounds: typeof parsed.rounds === "number" ? parsed.rounds : defaultSettings.rounds,
+      resend: { ...defaultSettings.resend, ...(parsed.resend || {}) },
     };
   } catch {
     return defaultSettings;
@@ -61,26 +114,27 @@ export function loadConversations(): Conversation[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed as Conversation[];
+    return (parsed as Conversation[]).filter((c) => c && Array.isArray(c.messages) && Array.isArray(c.participants));
   } catch {
     return [];
   }
 }
 
 export function saveConversations(convos: Conversation[]): void {
+  const trimmedMessages = (convo: Conversation, keep: number): Conversation => ({
+    ...convo,
+    messages: convo.messages.slice(-keep).map((message) => ({
+      ...message,
+      status: message.status === "streaming" ? "stopped" : message.status,
+      attachments: message.attachments.map((a) => ({ ...a, dataUrl: undefined, text: undefined })),
+    })),
+  });
   try {
     window.localStorage.setItem(CONVOS_KEY, JSON.stringify(convos.slice(0, 40)));
   } catch {
-    /* storage full: drop attachments from older turns */
     try {
-      const trimmed = convos.slice(0, 20).map((c) => ({
-        ...c,
-        turns: c.turns.map((t) => ({
-          ...t,
-          attachments: t.attachments.map((a) => ({ ...a, dataUrl: undefined, text: undefined })),
-        })),
-      }));
-      window.localStorage.setItem(CONVOS_KEY, JSON.stringify(trimmed));
+      const smaller = convos.slice(0, 20).map((convo) => trimmedMessages(convo, 60));
+      window.localStorage.setItem(CONVOS_KEY, JSON.stringify(smaller));
     } catch {
       /* give up silently */
     }
