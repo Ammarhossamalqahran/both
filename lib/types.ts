@@ -1,4 +1,4 @@
-export type ProviderId = "openai" | "anthropic" | "google";
+export type ProviderId = "openai" | "anthropic" | "google" | "custom";
 
 export type AttachmentKind = "image" | "video" | "audio" | "pdf" | "text" | "file";
 
@@ -17,6 +17,8 @@ export type PaneId = "a" | "b";
 export type PaneConfig = {
   provider: ProviderId;
   model: string;
+  /** Only for the custom OpenAI-compatible provider. */
+  baseUrl?: string;
 };
 
 export type AnswerStatus = "idle" | "streaming" | "done" | "error" | "stopped";

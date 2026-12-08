@@ -11,7 +11,7 @@ export const defaultPanes: [PaneConfig, PaneConfig] = [
 ];
 
 export const defaultSettings: Settings = {
-  keys: { openai: "", anthropic: "", google: "" },
+  keys: { openai: "", anthropic: "", google: "", custom: "" },
   panes: defaultPanes,
   systemPrompt: "",
   voiceMode: "auto",

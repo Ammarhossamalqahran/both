@@ -12,6 +12,7 @@ type Body = {
   model?: string;
   apiKey?: string;
   system?: string;
+  baseUrl?: string;
   messages?: ChatMessage[];
 };
 
@@ -39,9 +40,20 @@ export async function POST(request: Request) {
   if (!model) {
     return NextResponse.json({ error: "Pick a model for this pane." }, { status: 400 });
   }
+  if (provider === "custom" && !body.baseUrl?.trim()) {
+    return NextResponse.json(
+      { error: "This pane is set to a custom endpoint but has no base URL. Add one in the model picker." },
+      { status: 400 },
+    );
+  }
   if (!apiKey || !apiKey.trim()) {
     return NextResponse.json(
-      { error: `No ${PROVIDERS[provider].name} API key. Add one in Settings.` },
+      {
+        error:
+          provider === "custom"
+            ? "No API key for this custom endpoint. Add one in Settings."
+            : `No ${PROVIDERS[provider].name} API key. Add one in Settings.`,
+      },
       { status: 400 },
     );
   }
@@ -49,7 +61,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Nothing to send." }, { status: 400 });
   }
 
-  const upstream = buildRequest(provider, model, apiKey.trim(), system, messages);
+  let upstream;
+  try {
+    upstream = buildRequest(provider, model, apiKey.trim(), system, messages, body.baseUrl?.trim());
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Could not build the request." },
+      { status: 400 },
+    );
+  }
 
   let response: Response;
   try {

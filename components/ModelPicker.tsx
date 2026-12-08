@@ -19,8 +19,13 @@ export default function ModelPicker({
 }) {
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState("");
+  const [baseUrlDraft, setBaseUrlDraft] = useState(config.baseUrl ?? "");
   const wrapRef = useRef<HTMLDivElement>(null);
   const provider = PROVIDERS[config.provider];
+
+  useEffect(() => {
+    if (open) setBaseUrlDraft(config.baseUrl ?? "");
+  }, [open, config.baseUrl]);
 
   useEffect(() => {
     if (!open) return;
@@ -90,7 +95,37 @@ export default function ModelPicker({
             ))}
           </div>
 
+          {config.provider === "custom" && (
+            <div className="border-b border-line p-2">
+              <p className="px-1 pb-1.5 text-[11px] text-mist-dim">Base URL (OpenAI-compatible)</p>
+              <input
+                value={baseUrlDraft}
+                onChange={(event) => setBaseUrlDraft(event.target.value)}
+                onBlur={() =>
+                  onChange({ ...config, baseUrl: baseUrlDraft.trim() || undefined })
+                }
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    onChange({ ...config, baseUrl: baseUrlDraft.trim() || undefined });
+                    setOpen(false);
+                  }
+                }}
+                placeholder="https://api.example.com/v1"
+                spellCheck={false}
+                className="h-8 w-full rounded-lg border border-line bg-ink-900 px-2 font-mono text-[11.5px] text-chalk outline-none placeholder:text-mist-dim focus:border-line-strong"
+              />
+              <p className="px-1 pt-1 text-[10.5px] text-mist-dim">
+                Calls go to /chat/completions on this URL, with the Custom key from Settings.
+              </p>
+            </div>
+          )}
+
           <div className="max-h-[280px] overflow-y-auto p-1.5">
+            {provider.models.length === 0 && (
+              <p className="px-2.5 py-2 text-[11.5px] text-mist-dim">
+                No presets for this provider. Type a model id below.
+              </p>
+            )}
             {provider.models.map((model) => {
               const selected = model.id === config.model;
               return (

@@ -78,6 +78,7 @@ export function buildOpenAI(
   apiKey: string,
   system: string,
   messages: ChatMessage[],
+  baseUrl: string = OPENAI_BASE,
 ): UpstreamRequest {
   const mapped = messages.map((m) => {
     if (m.role === "assistant") return { role: "assistant", content: m.text || "(no answer)" };
@@ -91,7 +92,7 @@ export function buildOpenAI(
   });
 
   return {
-    url: `${OPENAI_BASE}/chat/completions`,
+    url: `${baseUrl.replace(/\/+$/, "")}/chat/completions`,
     headers: {
       "content-type": "application/json",
       authorization: `Bearer ${apiKey}`,
@@ -206,8 +207,13 @@ export function buildRequest(
   apiKey: string,
   system: string,
   messages: ChatMessage[],
+  baseUrl?: string,
 ): UpstreamRequest {
   if (provider === "openai") return buildOpenAI(model, apiKey, system, messages);
+  if (provider === "custom") {
+    if (!baseUrl) throw new Error("This pane needs a base URL.");
+    return buildOpenAI(model, apiKey, system, messages, baseUrl);
+  }
   if (provider === "anthropic") return buildAnthropic(model, apiKey, system, messages);
   return buildGemini(model, apiKey, system, messages);
 }

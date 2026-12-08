@@ -28,6 +28,7 @@ Click the gear icon (or **Settings & API keys** in the sidebar) and paste a key 
 | OpenAI | https://platform.openai.com/api-keys | images, text files |
 | Anthropic | https://console.anthropic.com/settings/keys | images, PDFs, text files |
 | Google (Gemini) | https://aistudio.google.com/app/apikey | images, PDFs, audio, video, text files |
+| Custom | any OpenAI-compatible API you point a pane at | images, text files |
 
 **A pane will not answer without a key for its provider.** Each pane shows its own error if the key is missing or wrong, and the other pane keeps working.
 
@@ -38,6 +39,12 @@ Keys are stored only in this browser. Clearing site data, or the "Clear all chat
 Each pane has its own provider and model picker. The list is in `lib/providers.ts`. If a provider retires a model id, open the picker and paste the current id into **Newer model id?** — no rebuild needed.
 
 Defaults: GPT-4.1 on the left, Claude Sonnet 4.5 on the right.
+
+### Custom and OpenAI-compatible endpoints
+
+The fourth provider, **Custom**, points a pane at any OpenAI-compatible API (OpenRouter, Groq, Together, vLLM, Ollama, your own gateway). Open the pane's model picker, choose **Custom**, paste the base URL (`https://api.example.com/v1`), then type the model id. Requests go to `<base>/chat/completions` with the **Custom endpoint** key from Settings.
+
+Optional environment overrides exist for proxying, and are not needed for normal use: `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, `GOOGLE_BASE_URL`.
 
 ## Voice notes
 

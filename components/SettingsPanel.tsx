@@ -84,21 +84,25 @@ export default function SettingsPanel({
                           className="h-1.5 w-1.5 rounded-full"
                           style={{ background: meta.accent }}
                         />
-                        {meta.name}
+                        {provider === "custom" ? "Custom endpoint" : meta.name}
                         {settings.keys[provider] ? (
                           <span className="text-[11px] text-emerald-400/80">connected</span>
                         ) : (
                           <span className="text-[11px] text-mist-dim">no key</span>
                         )}
                       </label>
-                      <a
-                        href={meta.keysUrl}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                        className="flex items-center gap-1 text-[11px] text-mist-dim transition hover:text-chalk"
-                      >
-                        Get a key <ExternalLink className="h-3 w-3" />
-                      </a>
+                      {meta.keysUrl ? (
+                        <a
+                          href={meta.keysUrl}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="flex items-center gap-1 text-[11px] text-mist-dim transition hover:text-chalk"
+                        >
+                          Get a key <ExternalLink className="h-3 w-3" />
+                        </a>
+                      ) : (
+                        <span className="text-[11px] text-mist-dim">any OpenAI-compatible API</span>
+                      )}
                     </div>
                     <div className="relative">
                       <input

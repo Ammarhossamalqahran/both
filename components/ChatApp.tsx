@@ -193,7 +193,18 @@ export default function ChatApp() {
         updateAnswer(turnId, paneId, (answer) => ({
           ...answer,
           status: "error",
-          error: `Add your ${PROVIDERS[pane.provider].name} API key in Settings to use this pane.`,
+          error:
+            pane.provider === "custom"
+              ? "No API key for this custom endpoint. Add one in Settings, then send again."
+              : `Add your ${PROVIDERS[pane.provider].name} API key in Settings to use this pane.`,
+        }));
+        return;
+      }
+      if (pane.provider === "custom" && !pane.baseUrl?.trim()) {
+        updateAnswer(turnId, paneId, (answer) => ({
+          ...answer,
+          status: "error",
+          error: "This pane is set to a custom endpoint. Open its model picker and add a base URL.",
         }));
         return;
       }
@@ -232,6 +243,7 @@ export default function ChatApp() {
             model: pane.model,
             apiKey: key,
             system: settingsRef.current.systemPrompt,
+            baseUrl: pane.baseUrl,
             messages,
           }),
         });

@@ -72,9 +72,20 @@ export const PROVIDERS: Record<ProviderId, ProviderMeta> = {
       { id: "gemini-2.0-flash", label: "Gemini 2.0 Flash" },
     ],
   },
+  custom: {
+    id: "custom",
+    name: "Custom",
+    short: "Custom",
+    accent: "#a78bfa",
+    keysUrl: "",
+    keyHint: "key for that endpoint",
+    caps: { image: true, pdf: false, audio: false, video: false, text: true, audioApi: false },
+    defaultModel: "",
+    models: [],
+  },
 };
 
-export const PROVIDER_ORDER: ProviderId[] = ["openai", "anthropic", "google"];
+export const PROVIDER_ORDER: ProviderId[] = ["openai", "anthropic", "google", "custom"];
 
 export function modelLabel(provider: ProviderId, model: string): string {
   const found = PROVIDERS[provider].models.find((m) => m.id === model);
