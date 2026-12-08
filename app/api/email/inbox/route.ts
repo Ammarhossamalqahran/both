@@ -93,6 +93,20 @@ export async function POST(request: Request) {
       }
     }
 
+    if (replies.length) return NextResponse.json({ replies, transport: "agentmail" });
+
+    // A reply may still arrive at the old Resend address, so look there too.
+    const resendKey = resolveKey(body.key);
+    const resendAddress = resolveInbound(body.address);
+    if (resendKey && resendAddress) {
+      try {
+        const older = await pollResend(resendKey, resendAddress, token);
+        if (older.length) return NextResponse.json({ replies: older, transport: "resend" });
+      } catch {
+        /* the AgentMail inbox is the source of truth; a Resend miss is not an error */
+      }
+    }
+
     return NextResponse.json({ replies, transport: "agentmail" });
   }
 
@@ -113,20 +127,27 @@ export async function POST(request: Request) {
     );
   }
 
-  let listed: Listed[];
   try {
-    listed = await listReceivedResend(key, address);
+    const replies = await pollResend(key, address, token);
+    return NextResponse.json({ replies, transport: "resend" });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Could not list received email." },
       { status: 502 },
     );
   }
+}
 
-  const tagged = listed.filter((item) => (item.subject || "").toLowerCase().includes(token.toLowerCase()));
+/** Received mail that carries the thread tag, newest first. */
+async function pollResend(key: string, address: string, token: string): Promise<Reply[]> {
+  const listed = await listReceivedResend(key, address);
+  const tagged = listed
+    .filter((item) => (item.subject || "").toLowerCase().includes(token.toLowerCase()))
+    .sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""))
+    .slice(0, 5);
+
   const replies: Reply[] = [];
-
-  for (const item of tagged.slice(0, 5)) {
+  for (const item of tagged) {
     if (!item.id) continue;
     try {
       const { text } = await readReceivedResend(key, item.id);
@@ -141,6 +162,5 @@ export async function POST(request: Request) {
       /* one unreadable email should not sink the poll */
     }
   }
-
-  return NextResponse.json({ replies, transport: "resend" });
+  return replies;
 }
